@@ -1,17 +1,37 @@
 package ba.untz.attendance1
 
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
-import org.junit.Assert.*
+class LectureUiStateTest {
+    private val base = LectureUiState(
+        lecture = sampleLectures.last(),
+        checkIns = sampleCheckIns
+    )
 
-/**
- * Example local unit test, which will execute on the development machine (host).
- *
- * See [testing documentation](http://d.android.com/tools/testing).
- */
-class ExampleUnitTest {
     @Test
-    fun addition_isCorrect() {
-        assertEquals(4, 2 + 2)
+    fun noOpenWindow_hasFifteenCheckIns() {
+        assertEquals(15, base.shown.size)
+    }
+
+    @Test
+    fun middle_hasSixCheckIns() {
+        val state = base.copy(openWindow = Window.MIDDLE)
+        assertEquals(6, state.inWindow.size)
+    }
+
+    @Test
+    fun middleAndOnlyLate_returnsFarisAndSelma() {
+        val state = base.copy(openWindow = Window.MIDDLE, onlyLate = true)
+        val firstNames = state.shown.map { it.student.name.substringBefore(" ") }
+        assertEquals(listOf("Faris", "Selma"), firstNames)
+    }
+
+    @Test
+    fun middleAndAmiQuery_returnsAminaAndAmir() {
+        val state = base.copy(openWindow = Window.MIDDLE, query = "ami")
+        val firstNames = state.shown.map { it.student.name.substringBefore(" ") }
+        assertEquals(listOf("Amina", "Amir"), firstNames)
     }
 }
+

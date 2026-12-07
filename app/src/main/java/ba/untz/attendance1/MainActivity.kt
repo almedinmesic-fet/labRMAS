@@ -1,6 +1,5 @@
 package ba.untz.attendance1
 
-import android.content.res.Configuration
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -31,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -39,7 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +49,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import ba.untz.attendance1.ui.theme.Attendance1Theme
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -57,17 +58,64 @@ import kotlin.math.roundToInt
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Log.d("Lab6", "Activity onCreate")
         enableEdgeToEdge()
         setContent {
             Attendance1Theme {
-                Surface {
-                    ProfessorScreen()
+                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                    AppNavigation(
+                        modifier = Modifier.padding(innerPadding)
+                    )
                 }
             }
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        Log.d("Lab6", "Activity onStart")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Log.d("Lab6", "Activity onResume")
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Log.d("Lab6", "Activity onPause")
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Log.d("Lab6", "Activity onStop")
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        Log.d("Lab6", "Activity onDestroy")
+    }
 }
 
+@Composable
+fun ProfessorRoute(
+    lectureId: String,
+    modifier: Modifier = Modifier
+) {
+    val viewModel: LectureViewModel = viewModel(key = lectureId) {
+        LectureViewModel(lectureId)
+    }
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    ProfessorScreen(
+        state = state,
+        onOpen = viewModel::openWindow,
+        onQueryChange = viewModel::setQuery,
+        onOnlyLateChange = viewModel::setOnlyLate,
+        onSave = viewModel::addCheckIn,
+        modifier = modifier
+    )
+}
 
 enum class StatusKind(val label: String) {
     ON_TIME("On time"),
@@ -83,12 +131,11 @@ fun StatusKind.toStatus(lateMinutes: Int): CheckInStatus {
     }
 }
 
-
 fun Window.startMinutes(): Int {
     return when (this) {
-        Window.START -> 8 * 60        // 480 (08:00)
-        Window.MIDDLE -> 10 * 60      // 600 (10:00)
-        Window.END -> 11 * 60 + 30    // 690 (11:30)
+        Window.START -> 8 * 60
+        Window.MIDDLE -> 10 * 60
+        Window.END -> 11 * 60 + 30
     }
 }
 
@@ -108,7 +155,6 @@ fun CheckInStatus.color(): Color {
         CheckInStatus.Absent -> MaterialTheme.colorScheme.outline
     }
 }
-
 
 @Composable
 fun AttendanceSummary(
@@ -169,7 +215,6 @@ fun LateOnlySwitch(
     }
 }
 
-
 @Composable
 fun StatusPicker(
     selected: StatusKind,
@@ -199,7 +244,6 @@ fun StatusPicker(
         }
     }
 }
-
 
 @Composable
 fun LateMinutesSlider(
@@ -343,7 +387,6 @@ fun ManualCheckInForm(
                 )
                 onSave(newCheckIn)
 
-                
                 index = ""
                 name = ""
                 statusKind = StatusKind.ON_TIME
@@ -473,7 +516,6 @@ fun CheckInCard(
     }
 }
 
-
 @Composable
 fun WindowControls(
     openWindow: Window?,
@@ -503,62 +545,58 @@ fun WindowControls(
 }
 
 @Composable
-fun ProfessorScreen(modifier: Modifier = Modifier) {
-    var openWindow by rememberSaveable { mutableStateOf<Window?>(null) }
-    var checkIns by remember { mutableStateOf(sampleCheckIns) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var onlyLate by rememberSaveable { mutableStateOf(false) }
-
-    
-
+fun ProfessorScreen(
+    state: LectureUiState,
+    onOpen: (Window) -> Unit,
+    onQueryChange: (String) -> Unit,
+    onOnlyLateChange: (Boolean) -> Unit,
+    onSave: (CheckIn) -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        WindowControls(
-            openWindow = openWindow,
-            onOpen = { openWindow = it }
+        Text(
+            text = "Lecture ${state.lecture.number} · ${state.lecture.title}",
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(horizontal = 16.dp)
         )
 
-        val activeCheckIns = if (openWindow != null) {
-            checkIns.filter { it.window == openWindow }
-        } else {
-            emptyList()
-        }
+        Spacer(modifier = Modifier.height(8.dp))
 
-        if (openWindow != null) {
+        WindowControls(
+            openWindow = state.openWindow,
+            onOpen = onOpen
+        )
+
+        if (state.openWindow != null) {
             AttendanceSummary(
-                checkIns = activeCheckIns,
+                checkIns = state.inWindow,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
             SearchField(
-                query = query,
-                onQueryChange = { query = it },
+                query = state.query,
+                onQueryChange = onQueryChange,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
 
             Spacer(modifier = Modifier.height(4.dp))
 
             LateOnlySwitch(
-                onlyLate = onlyLate,
-                onOnlyLateChange = { onlyLate = it },
+                onlyLate = state.onlyLate,
+                onOnlyLateChange = onOnlyLateChange,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            val filteredCheckIns = activeCheckIns.filter { checkIn ->
-                val matchesQuery = checkIn.student.name.contains(query, ignoreCase = true)
-                val matchesLate = !onlyLate || checkIn.status is CheckInStatus.Late
-                matchesQuery && matchesLate
-            }
-
-            if (filteredCheckIns.isEmpty()) {
+            if (state.shown.isEmpty()) {
                 Text(
                     text = "No check-ins match the filter",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -566,10 +604,10 @@ fun ProfessorScreen(modifier: Modifier = Modifier) {
                 )
             } else {
                 Column {
-                    filteredCheckIns.forEach { checkIn ->
+                    state.shown.forEach { checkIn ->
                         CheckInCard(
                             checkIn = checkIn,
-                            allCheckIns = checkIns
+                            allCheckIns = state.checkIns
                         )
                     }
                 }
@@ -577,11 +615,10 @@ fun ProfessorScreen(modifier: Modifier = Modifier) {
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-
             ManualCheckInForm(
-                window = openWindow!!,
-                existing = checkIns,
-                onSave = { checkIns = checkIns + it },
+                window = state.openWindow,
+                existing = state.checkIns,
+                onSave = onSave,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         } else {
@@ -594,78 +631,43 @@ fun ProfessorScreen(modifier: Modifier = Modifier) {
     }
 }
 
-
-
-@Preview(name = "ManualCheckInForm Preview", showBackground = true)
+@Preview(name = "ProfessorScreen - Closed", showBackground = true)
 @Composable
-fun ManualCheckInFormPreview() {
+fun ProfessorScreenClosedPreview() {
     Attendance1Theme {
         Surface {
-            ManualCheckInForm(
-                window = Window.MIDDLE,
-                existing = sampleCheckIns,
-                onSave = {},
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-    }
-}
-
-@Preview(name = "LateMinutesSlider - Enabled", showBackground = true)
-@Composable
-fun LateMinutesSliderEnabledPreview() {
-    Attendance1Theme {
-        Surface {
-            LateMinutesSlider(
-                minutes = 15,
-                onMinutesChange = {},
-                enabled = true,
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-    }
-}
-
-@Preview(name = "LateMinutesSlider - Disabled", showBackground = true)
-@Composable
-fun LateMinutesSliderDisabledPreview() {
-    Attendance1Theme {
-        Surface {
-            LateMinutesSlider(
-                minutes = 15,
-                onMinutesChange = {},
-                enabled = false,
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-    }
-}
-
-@Preview(name = "StatusPicker - Late", showBackground = true)
-@Composable
-fun StatusPickerPreview() {
-    Attendance1Theme {
-        Surface {
-            StatusPicker(
-                selected = StatusKind.LATE,
-                onSelect = {},
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-    }
-}
-
-@Preview(name = "SearchField Preview", showBackground = true)
-@Composable
-fun SearchFieldPreview() {
-    Attendance1Theme {
-        Surface {
-            SearchField(
-                query = "ami",
+            ProfessorScreen(
+                state = LectureUiState(
+                    lecture = sampleLectures.last(),
+                    openWindow = null,
+                    checkIns = sampleCheckIns
+                ),
+                onOpen = {},
                 onQueryChange = {},
-                modifier = Modifier.padding(16.dp)
+                onOnlyLateChange = {},
+                onSave = {}
             )
         }
     }
 }
 
+@Preview(name = "ProfessorScreen - Middle Only Late", showBackground = true)
+@Composable
+fun ProfessorScreenMiddleOnlyLatePreview() {
+    Attendance1Theme {
+        Surface {
+            ProfessorScreen(
+                state = LectureUiState(
+                    lecture = sampleLectures.last(),
+                    openWindow = Window.MIDDLE,
+                    checkIns = sampleCheckIns,
+                    onlyLate = true
+                ),
+                onOpen = {},
+                onQueryChange = {},
+                onOnlyLateChange = {},
+                onSave = {}
+            )
+        }
+    }
+}
